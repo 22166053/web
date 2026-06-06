@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>WebGIS Giao thông Bình Thạnh</title>
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@latest/ol.css">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+
+html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    font-family: 'Be Vietnam Pro', sans-serif;
+}
+
+#map {
+    width: 100%;
+    height: 100vh;
+    filter: blur(0px);
+    transition: filter 0.4s ease;
+}
+
+#map.blurred {
+    filter: blur(4px) brightness(0.7);
+    pointer-events: none;
+}
+
+#toolbar {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    background: white;
+    padding: 12px 14px;
+    z-index: 1000;
+    border-radius: 8px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.15);
+    font-size: 14px;
+}
+
+#toolbar label { font-weight: 600; color: #333; }
+#toolbar input, #toolbar select {
+    margin-top: 4px;
+    padding: 6px 10px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 13px;
+    width: 100%;
+    box-sizing: border-box;
+}
+#toolbar button {
+    margin-top: 6px;
+    padding: 6px 14px;
+    background: #1a6fc4;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 13px;
+    width: 100%;
+}
+#toolbar button:hover { background: #155aa0; }
+#toolbar hr { border: none; border-top: 1px solid #eee; margin: 10px 0; }
+
+#popup {
+    position: absolute;
+    background: white;
+    padding: 12px 14px;
+    border: none;
+    border-radius: 8px;
+    display: none;
+    z-index: 1001;
+    min-width: 200px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.18);
+    font-size: 14px;
+}
+
+/* ===== AUTH BUTTON (top-right) ===== */
+#authBtn {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 1000;
+    display: flex;
+    gap: 8px;
+}
+
+#authBtn button {
+    padding: 8px 18px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-family: 'Be Vietnam Pro', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    transition: all 0.2s;
+}
+
+#btnLogin {
+    background: #1a6fc4;
+    color: white;
+    box-shadow: 0 2px 8px rgba(26,111,196,0.35);
+}
+#btnLogin:hover { background: #155aa0; transform: translateY(-1px); }
+
+#btnRegister {
+    background: white;
+    color: #1a6fc4;
+    border: 2px solid #1a6fc4 !important;
+}
+#btnRegister:hover { background: #f0f6ff; transform: translateY(-1px); }
+
+#userInfo {
+    display: none;
+    align-items: center;
+    gap: 10px;
+    background: white;
+    padding: 6px 14px;
+    border-radius: 8px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.12);
+    font-size: 14px;
+    font-weight: 500;
+}
+#userInfo span { color: #333; }
+#btnLogout {
+    background: #f0f0f0 !important;
+    color: #555 !important;
+    border: none !important;
+    padding: 5px 12px !important;
+    border-radius: 6px !important;
+    cursor: pointer;
+    font-size: 13px !important;
+    font-family: 'Be Vietnam Pro', sans-serif;
+}
+#btnLogout:hover { background: #e0e0e0 !important; }
+
+/* ===== OVERLAY ===== */
+#overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(10, 20, 40, 0.55);
+    z-index: 2000;
+    backdrop-filter: blur(3px);
+    align-items: center;
+    justify-content: center;
+}
+#overlay.active { display: flex; }
+
+/* ===== MODAL ===== */
+.modal {
+    background: white;
+    border-radius: 16px;
+    padding: 36px 40px;
+    width: 380px;
+    max-width: 95vw;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.25);
+    position: relative;
+    animation: modalIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes modalIn {
+    from { opacity: 0; transform: scale(0.88) translateY(20px); }
+    to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.modal-logo {
+    text-align: center;
+    margin-bottom: 24px;
+}
+.modal-logo .icon {
+    width: 52px;
+    height: 52px;
+    background: linear-gradient(135deg, #1a6fc4, #0e9ef7);
+    border-radius: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 10px;
+}
+.modal-logo .icon svg { width: 26px; height: 26px; fill: white; }
+.modal-logo h2 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+    color: #0f1f3d;
+}
+.modal-logo p {
+    margin: 4px 0 0;
+    color: #7a8499;
+    font-size: 13px;
+}
+
+.modal-close {
+    position: absolute;
+    top: 14px;
+    right: 16px;
+    background: none;
+    border: none;
+    font-size: 20px;
+    cursor: pointer;
+    color: #aaa;
+    line-height: 1;
+    padding: 4px 8px;
+    border-radius: 6px;
+    transition: background 0.2s;
+}
+.modal-close:hover { background: #f0f0f0; color: #555; }
+
+/* Tabs */
+.modal-tabs {
+    display: flex;
+    background: #f4f6fa;
+    border-radius: 10px;
+    padding: 4px;
+    margin-bottom: 24px;
+    gap: 4px;
+}
+.modal-tabs button {
+    flex: 1;
+    padding: 9px;
+    border: none;
+    background: transparent;
+    border-radius: 7px;
+    cursor: pointer;
+    font-family: 'Be Vietnam Pro', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    color: #7a8499;
+    transition: all 0.2s;
+}
+.modal-tabs button.active {
+    background: white;
+    color: #1a6fc4;
+    box-shadow: 0 1px 6px rgba(0,0,0,0.10);
+}
+
+/* Form */
+.form-section { display: none; }
+.form-section.active { display: block; }
+
+.form-group {
+    margin-bottom: 16px;
+}
+.form-group label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: #3a4a6b;
+    margin-bottom: 6px;
+}
+.form-group input {
+    width: 100%;
+    padding: 10px 13px;
+    border: 1.5px solid #e0e6ef;
+    border-radius: 9px;
+    font-family: 'Be Vietnam Pro', sans-serif;
+    font-size: 14px;
+    color: #1a1a2e;
+    box-sizing: border-box;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    outline: none;
+    background: #fafbfd;
+}
+.form-group input:focus {
+    border-color: #1a6fc4;
+    box-shadow: 0 0 0 3px rgba(26,111,196,0.12);
+    background: white;
+}
+.form-group input.error {
+    border-color: #e03e3e;
+    box-shadow: 0 0 0 3px rgba(224,62,62,0.10);
+}
+
+.form-error {
+    font-size: 12px;
+    color: #e03e3e;
+    margin-top: 4px;
+    display: none;
+}
+
+.submit-btn {
+    width: 100%;
+    padding: 12px;
+    background: linear-gradient(135deg, #1a6fc4, #0e9ef7);
+    color: white;
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    font-family: 'Be Vietnam Pro', sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    margin-top: 6px;
+    transition: opacity 0.2s, transform 0.15s;
+    box-shadow: 0 4px 14px rgba(26,111,196,0.35);
+}
+.submit-btn:hover { opacity: 0.92; transform: translateY(-1px); }
+.submit-btn:active { transform: translateY(0); }
+
+.form-switch {
+    text-align: center;
+    margin-top: 16px;
+    font-size: 13px;
+    color: #7a8499;
+}
+.form-switch a {
+    color: #1a6fc4;
+    text-decoration: none;
+    font-weight: 600;
+    cursor: pointer;
+}
+.form-switch a:hover { text-decoration: underline; }
+
+.msg-success {
+    background: #eafaf2;
+    color: #1a8a4a;
+    border: 1px solid #b2e8cc;
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 13px;
+    margin-bottom: 14px;
+    display: none;
+}
+.msg-error-global {
+    background: #fff0f0;
+    color: #c0392b;
+    border: 1px solid #f5c6c6;
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 13px;
+    margin-bottom: 14px;
+    display: none;
+}
+
+</style>
+</head>
+
+<body>
+
+<!-- ===== AUTH BUTTON TOP RIGHT ===== -->
+<div id="authBtn">
+    <button id="btnLogin" onclick="openModal('login')">Đăng nhập</button>
+    <button id="btnRegister" onclick="openModal('register')">Đăng ký</button>
+</div>
+<div id="userInfo">
+    <span id="welcomeText">👤 Xin chào, <b id="loggedName"></b></span>
+    <button id="btnLogout" onclick="logout()">Đăng xuất</button>
+</div>
+
+<!-- ===== POPUP ===== -->
+<div id="popup"></div>
+
+<!-- ===== TOOLBAR ===== -->
+<div id="toolbar">
+    <label>Tìm tên đường:</label>
+    <br>
+    <input type="text" id="txtSearch" placeholder="Ví dụ: Điện Biên Phủ" onkeydown="if(event.key==='Enter') timDuong()">
+    <button onclick="timDuong()">🔍 Tìm</button>
+    <button id="btnReset" onclick="hienTatCa()" style="display:none; background:#e74c3c; margin-top:6px;">✕ Hiện tất cả đường</button>
+    <hr>
+    <label>Tình trạng đường:</label>
+    <select id="statusFilter">
+        <option value="">Tất cả</option>
+        <option value="Bình thường">Bình thường</option>
+        <option value="Hư hỏng">Hư hỏng</option>
+    </select>
+</div>
+
+<!-- ===== MAP ===== -->
+<div id="map"></div>
+
+<!-- ===== OVERLAY + MODAL ===== -->
+<div id="overlay">
+    <div class="modal">
+        <button class="modal-close" onclick="closeModal()">✕</button>
+
+        <div class="modal-logo">
+            <div class="icon">
+                <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5S10.62 6.5 12 6.5s2.5 1.12 2.5 2.5S13.38 11.5 12 11.5z"/>
+                </svg>
+            </div>
+            <h2>WebGIS Bình Thạnh</h2>
+            <p>Hệ thống quản lý giao thông đô thị</p>
+        </div>
+
+        <!-- Tabs -->
+        <div class="modal-tabs">
+            <button id="tabLogin" class="active" onclick="switchTab('login')">Đăng nhập</button>
+            <button id="tabRegister" onclick="switchTab('register')">Đăng ký</button>
+        </div>
+
+        <!-- ===== LOGIN FORM ===== -->
+        <div id="formLogin" class="form-section active">
+            <div class="msg-error-global" id="loginError"></div>
+            <div class="msg-success" id="loginSuccess"></div>
+
+            <div class="form-group">
+                <label>Tên đăng nhập</label>
+                <input type="text" id="loginUsername" placeholder="Nhập tên đăng nhập">
+                <div class="form-error" id="errLoginUsername">Vui lòng nhập tên đăng nhập</div>
+            </div>
+            <div class="form-group">
+                <label>Mật khẩu</label>
+                <input type="password" id="loginPassword" placeholder="Nhập mật khẩu">
+                <div class="form-error" id="errLoginPassword">Vui lòng nhập mật khẩu</div>
+            </div>
+
+            <button class="submit-btn" onclick="handleLogin()">Đăng nhập</button>
+
+            <div class="form-switch">
+                Chưa có tài khoản? <a onclick="switchTab('register')">Đăng ký ngay</a>
+            </div>
+        </div>
+
+        <!-- ===== REGISTER FORM ===== -->
+        <div id="formRegister" class="form-section">
+            <div class="msg-error-global" id="registerError"></div>
+            <div class="msg-success" id="registerSuccess"></div>
+
+            <div class="form-group">
+                <label>Họ và tên</label>
+                <input type="text" id="regFullname" placeholder="Nguyễn Văn A">
+                <div class="form-error" id="errRegFullname">Vui lòng nhập họ tên</div>
+            </div>
+            <div class="form-group">
+                <label>Tên đăng nhập</label>
+                <input type="text" id="regUsername" placeholder="username">
+                <div class="form-error" id="errRegUsername">Tên đăng nhập tối thiểu 4 ký tự</div>
+            </div>
+            <div class="form-group">
+                <label>Email</label>
+                <input type="email" id="regEmail" placeholder="email@example.com">
+                <div class="form-error" id="errRegEmail">Email không hợp lệ</div>
+            </div>
+            <div class="form-group">
+                <label>Mật khẩu</label>
+                <input type="password" id="regPassword" placeholder="Tối thiểu 6 ký tự">
+                <div class="form-error" id="errRegPassword">Mật khẩu tối thiểu 6 ký tự</div>
+            </div>
+            <div class="form-group">
+                <label>Xác nhận mật khẩu</label>
+                <input type="password" id="regConfirm" placeholder="Nhập lại mật khẩu">
+                <div class="form-error" id="errRegConfirm">Mật khẩu xác nhận không khớp</div>
+            </div>
+
+            <button class="submit-btn" onclick="handleRegister()">Tạo tài khoản</button>
+
+            <div class="form-switch">
+                Đã có tài khoản? <a onclick="switchTab('login')">Đăng nhập</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== OL MAP ===== -->
+<script src="https://cdn.jsdelivr.net/npm/ol@latest/dist/ol.js"></script>
+
+<script>
+
+// ===================== AUTH LOGIC =====================
+
+// Lưu users vào localStorage (demo — thực tế dùng backend)
+function getUsers() {
+    return JSON.parse(localStorage.getItem('webgis_users') || '[]');
+}
+function saveUsers(users) {
+    localStorage.setItem('webgis_users', JSON.stringify(users));
+}
+function getCurrentUser() {
+    return JSON.parse(sessionStorage.getItem('webgis_current') || 'null');
+}
+function setCurrentUser(user) {
+    sessionStorage.setItem('webgis_current', JSON.stringify(user));
+}
+
+function openModal(tab) {
+    document.getElementById('overlay').classList.add('active');
+    document.getElementById('map').classList.add('blurred');
+    switchTab(tab || 'login');
+}
+
+function closeModal() {
+    document.getElementById('overlay').classList.remove('active');
+    document.getElementById('map').classList.remove('blurred');
+    clearErrors();
+}
+
+function switchTab(tab) {
+    document.getElementById('formLogin').classList.toggle('active', tab === 'login');
+    document.getElementById('formRegister').classList.toggle('active', tab === 'register');
+    document.getElementById('tabLogin').classList.toggle('active', tab === 'login');
+    document.getElementById('tabRegister').classList.toggle('active', tab === 'register');
+    clearErrors();
+}
+
+function clearErrors() {
+    document.querySelectorAll('.form-error').forEach(el => el.style.display = 'none');
+    document.querySelectorAll('input').forEach(el => el.classList.remove('error'));
+    document.querySelectorAll('.msg-error-global, .msg-success').forEach(el => el.style.display = 'none');
+}
+
+function showFieldError(fieldId, errId) {
+    const field = document.getElementById(fieldId);
+    field.classList.add('error');
+    document.getElementById(errId).style.display = 'block';
+    return false;
+}
+
+function handleLogin() {
+    clearErrors();
+    const username = document.getElementById('loginUsername').value.trim();
+    const password = document.getElementById('loginPassword').value;
+    let valid = true;
+
+    if (!username) { showFieldError('loginUsername', 'errLoginUsername'); valid = false; }
+    if (!password) { showFieldError('loginPassword', 'errLoginPassword'); valid = false; }
+    if (!valid) return;
+
+    const users = getUsers();
+    const user = users.find(u => u.username === username && u.password === password);
+
+    if (!user) {
+        const err = document.getElementById('loginError');
+        err.textContent = 'Tên đăng nhập hoặc mật khẩu không đúng.';
+        err.style.display = 'block';
+        return;
+    }
+
+    setCurrentUser(user);
+    updateAuthUI(user);
+    closeModal();
+}
+
+function handleRegister() {
+    clearErrors();
+    const fullname = document.getElementById('regFullname').value.trim();
+    const username = document.getElementById('regUsername').value.trim();
+    const email    = document.getElementById('regEmail').value.trim();
+    const password = document.getElementById('regPassword').value;
+    const confirm  = document.getElementById('regConfirm').value;
+    let valid = true;
+
+    if (!fullname) { showFieldError('regFullname', 'errRegFullname'); valid = false; }
+    if (username.length < 4) { showFieldError('regUsername', 'errRegUsername'); valid = false; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showFieldError('regEmail', 'errRegEmail'); valid = false; }
+    if (password.length < 6) { showFieldError('regPassword', 'errRegPassword'); valid = false; }
+    if (confirm !== password) { showFieldError('regConfirm', 'errRegConfirm'); valid = false; }
+    if (!valid) return;
+
+    const users = getUsers();
+    if (users.find(u => u.username === username)) {
+        const err = document.getElementById('registerError');
+        err.textContent = 'Tên đăng nhập đã tồn tại. Vui lòng chọn tên khác.';
+        err.style.display = 'block';
+        return;
+    }
+
+    users.push({ fullname, username, email, password });
+    saveUsers(users);
+
+    const suc = document.getElementById('registerSuccess');
+    suc.textContent = '✅ Đăng ký thành công! Đang chuyển sang đăng nhập...';
+    suc.style.display = 'block';
+
+    // Tự chuyển sang tab login sau 1.5s
+    setTimeout(() => {
+        switchTab('login');
+        document.getElementById('loginUsername').value = username;
+    }, 1500);
+}
+
+function logout() {
+    sessionStorage.removeItem('webgis_current');
+    document.getElementById('userInfo').style.display = 'none';
+    document.getElementById('authBtn').style.display = 'flex';
+}
+
+function updateAuthUI(user) {
+    document.getElementById('loggedName').textContent = user.fullname || user.username;
+    document.getElementById('authBtn').style.display = 'none';
+    document.getElementById('userInfo').style.display = 'flex';
+}
+
+// Kiểm tra session khi tải trang
+(function() {
+    const user = getCurrentUser();
+    if (user) updateAuthUI(user);
+    else openModal('login'); // Hiện modal login ngay khi vào trang
+})();
+
+// Đóng khi click ngoài modal
+document.getElementById('overlay').addEventListener('click', function(e) {
+    if (e.target === this) closeModal();
+});
+
+// ===================== MAP LOGIC =====================
+
+const osm = new ol.layer.Tile({
+    source: new ol.source.OSM()
+});
+
+const roads = new ol.layer.Tile({
+    source: new ol.source.TileWMS({
+        url: 'http://localhost:8080/geoserver/tieuluan/wms',
+        params: {
+            'LAYERS': 'tieuluan:webgis',
+            'TILED': true
+        },
+        serverType: 'geoserver'
+    })
+});
+
+document.getElementById("statusFilter").addEventListener("change", function(){
+    let value = this.value;
+    roads.getSource().updateParams({
+        'CQL_FILTER': value === '' ? null : "tinh_trang='" + value + "'"
+    });
+});
+
+// Layer vector để highlight đường tìm được
+const highlightSource = new ol.source.Vector();
+const highlightLayer = new ol.layer.Vector({
+    source: highlightSource,
+    style: new ol.style.Style({
+        stroke: new ol.style.Stroke({
+            color: '#ff4444',
+            width: 5
+        })
+    }),
+    zIndex: 10
+});
+
+const map = new ol.Map({
+    target: 'map',
+    layers: [osm, roads, highlightLayer],
+    view: new ol.View({
+        center: ol.proj.fromLonLat([106.705, 10.805]),
+        zoom: 13
+    })
+});
+
+map.on('singleclick', function(evt){
+    var viewResolution = map.getView().getResolution();
+    var url = roads.getSource().getFeatureInfoUrl(
+        evt.coordinate, viewResolution, 'EPSG:3857',
+        { 'INFO_FORMAT': 'application/json' }
+    );
+    if (url) {
+        fetch(url)
+        .then(r => r.json())
+        .then(function(data){
+            let popup = document.getElementById("popup");
+            if (data.features.length > 0) {
+                let p = data.features[0].properties;
+                popup.style.display = 'block';
+                popup.style.left = (evt.pixel[0] + 10) + 'px';
+                popup.style.top  = (evt.pixel[1] + 10) + 'px';
+                popup.innerHTML = `
+                    <h3 style="margin:0 0 8px;font-size:15px;color:#0f1f3d">Thông tin đường</h3>
+                    <b>Tên đường:</b> ${p.name || "Không có dữ liệu"}<br><br>
+                    <b>Loại đường:</b> ${p.loai_duong || "Không có dữ liệu"}<br><br>
+                    <b>Tình trạng:</b> ${p.tinh_trang || "Chưa cập nhật"}
+                `;
+            } else {
+                popup.style.display = 'none';
+            }
+        });
+    }
+});
+
+function timDuong(){
+    let keyword = document.getElementById("txtSearch").value.trim().toLowerCase();
+    if (!keyword) return;
+
+    let url = "http://localhost:8080/geoserver/tieuluan/ows?" +
+              "service=WFS&version=1.0.0&request=GetFeature" +
+              "&typeName=tieuluan:webgis&outputFormat=application/json";
+
+    fetch(url)
+    .then(r => r.json())
+    .then(data => {
+        let found = null;
+        for (let i = 0; i < data.features.length; i++) {
+            let roadName = (data.features[i].properties.name || "").toLowerCase();
+            if (roadName.includes(keyword)) { found = data.features[i]; break; }
+        }
+
+        if (found) {
+            // 1. Ẩn tất cả đường khác trên WMS — chỉ hiện đường tìm được
+            let roadName = found.properties.name;
+            roads.getSource().updateParams({
+                'CQL_FILTER': "name='" + roadName.replace(/'/g, "''") + "'"
+            });
+
+            // 2. Vẽ đường highlight màu đỏ lên vector layer
+            highlightSource.clear();
+            let feature = new ol.format.GeoJSON().readFeature(found, {
+                featureProjection: 'EPSG:3857'
+            });
+            highlightSource.addFeature(feature);
+
+            // 3. Zoom tới đường
+            let extent = feature.getGeometry().getExtent();
+            map.getView().fit(extent, { duration: 1000, maxZoom: 18, padding: [60, 60, 60, 60] });
+
+            // 4. Hiện nút "Hiện tất cả"
+            document.getElementById('btnReset').style.display = 'block';
+
+        } else {
+            alert("Không tìm thấy đường: " + keyword);
+        }
+    });
+}
+
+function hienTatCa(){
+    // Xoá filter WMS → hiện lại tất cả đường
+    roads.getSource().updateParams({ 'CQL_FILTER': null });
+
+    // Xoá highlight
+    highlightSource.clear();
+
+    // Xoá ô tìm kiếm
+    document.getElementById("txtSearch").value = '';
+
+    // Ẩn nút reset
+    document.getElementById('btnReset').style.display = 'none';
+}
+
+</script>
+</body>
+</html>
